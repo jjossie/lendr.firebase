@@ -5,25 +5,28 @@ import {
   LoanModelValidated,
   LoanStatusValidated
 } from "../models/loan.model";
-import {FieldValue, Timestamp} from "firebase-admin/firestore";
+import {FieldValue, getFirestore, Timestamp} from "firebase-admin/firestore";
 import {ToolPreviewValidated} from "../models/tool.model";
 import {hydrateTool} from "./tool.controller";
-import {db} from "../index";
 import {HttpsError} from "firebase-functions/v2/https";
-import {findRelation} from "./relation.controller";
+import {getRelationByUid} from "./relation.controller";
 
-export const createLoan = https.onCall(async (data: LoanInputValidated, context) => {
-  if (!context.auth) {
-    throw new HttpsError("unauthenticated", "User must be authenticated.");
+export const createLoan = https.onCall(async (req) => {
+  const db = getFirestore();
+  // Get the requesting User
+  if (!req.auth || !req.auth.uid) {
+    throw new HttpsError("unauthenticated", "User not logged in 🫥");
   }
 
-  const parsedLoan = loanInputSchema.safeParse(data);
+  const uid = req.auth.uid;
+
+  const parsedLoan = loanInputSchema.safeParse(req.data);
   if (!parsedLoan.success) {
     throw new HttpsError("invalid-argument", "Invalid loan data", parsedLoan.error);
   }
   const loanInput = parsedLoan.data;
 
-  const relation = await findRelation(loanInput.lenderUid, loanInput.borrowerUid);
+  const relation = await getRelationByUid(loanInput.lenderUid, loanInput.borrowerUid);
   if (!relation) {
     throw new HttpsError("not-found", `No relation found between ${loanInput.lenderUid} and ${loanInput.borrowerUid}`);
   }

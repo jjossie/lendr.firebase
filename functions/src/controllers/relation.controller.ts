@@ -1,7 +1,9 @@
 import {NotFoundError} from "../utils/errors";
 import {logger} from "firebase-functions";
-import {FieldValue} from "firebase-admin/firestore";
+import {FieldValue, getFirestore} from "firebase-admin/firestore";
 import { LoanStatus, Loan } from "../models/loan.model";
+import { getRelationId } from "../utils/relation";
+import { relationSchema, RelationValidated } from "../models/relation.model";
 
 
 export async function getLoan(db: FirebaseFirestore.Firestore, relationId: string, loanId: string): Promise<Loan> {
@@ -23,4 +25,20 @@ export async function setLoanStatus(db: FirebaseFirestore.Firestore, relationId:
     };
 
     await db.collection(`relations/${relationId}/loans/`).doc(loanId).set(loanUpdate, {merge: true});
+}
+
+export async function getRelationByUid(uid: string, otherUid: string): Promise<RelationValidated> {
+  const db = getFirestore();
+  const relationSnap = await db.collection("relations").doc(getRelationId(uid, otherUid)).get();
+
+  if (!relationSnap.exists) {
+    throw new NotFoundError(`No relation found between ${uid} and ${otherUid}`);
+  }
+
+  const relation = {...relationSnap.data(), id: relationSnap.id} as RelationValidated;
+  const parseResult = relationSchema.safeParse(relation);
+  if (!parseResult.success) {
+    throw new Error(`Invalid relation data: ${JSON.stringify(parseResult.error)}`);
+  }
+  return parseResult.data;
 }
